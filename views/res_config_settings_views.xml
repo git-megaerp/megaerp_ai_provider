@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_res_config_settings_mega_remove_old" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.mega.remove</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="ai_app.res_config_settings_view_form"/>
+        <field name="priority" eval="200"/>
+        <field name="arch" type="xml">
+            <xpath expr="//setting[@id='openai_provider']" position="replace"/>
+            <xpath expr="//setting[@id='google_provider']" position="replace"/>
+        </field>
+    </record>
+
+    <record id="view_res_config_settings_mega_add_token" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.mega.token</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="ai_app.res_config_settings_view_form"/>
+        <field name="priority" eval="201"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='ai_providers']" position="inside">
+                <setting string="MegaERP AI Provider"
+                         help="Use your MegaERP token to access cloud AI"
+                         groups="base.group_system">
+                    <div class="o_setting_left_pane">
+                        <field name="mega_token"
+                               placeholder="-sk"
+                               password="True"
+                               class="oe_inline w-100"/>
+                    </div>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

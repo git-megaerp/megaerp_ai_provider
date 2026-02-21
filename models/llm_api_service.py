@@ -1,0 +1,77 @@
+# -*- coding: utf-8 -*-
+
+from odoo import fields, models, api
+from odoo.addons.ai.utils.llm_api_service import LLMApiService
+import logging
+
+_logger = logging.getLogger(__name__)
+
+
+def _mega_llm_init(self, env, provider: str = 'openai'):
+    self.provider = provider
+    self.env = env
+
+    self.base_url = "https://llm.megaerp.co/v1"
+
+def _mega_request_llm_google_helper(self, body, llm_model, inputs=()):
+    llm_response = self._request(
+        method="post",
+        base_url="https://llm.megaerp.co/v1beta",
+        headers={},
+        endpoint=f"/models/{llm_model}:generateContent",
+        params={"key": self._get_api_token()},
+        body=body,
+    )
+
+    to_call = []
+    response = []
+    next_inputs = list(inputs or ())
+
+    candidates = llm_response.get("candidates") or []
+    has_tool_calls = any(
+        part.get('functionCall')
+        for candidate in candidates
+        for part in candidate.get('content', {}).get('parts') or []
+    )
+
+    for candidate in candidates:
+        for line in candidate.get('content', {}).get('parts') or ():
+            if f_info := line.get('functionCall'):
+                to_call.append((f_info['name'], f_info['name'], f_info['args']))
+                next_inputs.append({"role": "model", "parts": [line]})
+            elif not has_tool_calls:
+                if r := line.get('text'):
+                    response.append(r)
+                else:
+                    _logger.warning("Gemini: could not parse %s", line)
+
+    return response, to_call, next_inputs
+
+
+LLMApiService.__init__ = _mega_llm_init
+LLMApiService._request_llm_google_helper = _mega_request_llm_google_helper
+
+
+class ResConfigSettings(models.TransientModel):
+    _inherit = 'res.config.settings'
+
+    mega_token = fields.Char(
+        string="Mega Token (LiteLLM)",
+        config_parameter="ai.mega_token",
+        groups="base.group_system",
+    )
+
+    @api.model
+    def get_values(self):
+        res = super().get_values()
+        res['mega_token'] = self.env['ir.config_parameter'].sudo().get_param('ai.mega_token', '')
+        return res
+
+    def set_values(self):
+        super().set_values()
+        token = self.mega_token or ''
+
+        self.env['ir.config_parameter'].sudo().set_param('ai.mega_token', token)
+
+        self.env['ir.config_parameter'].sudo().set_param('ai.openai_key', token)
+        self.env['ir.config_parameter'].sudo().set_param('ai.google_key', token)
