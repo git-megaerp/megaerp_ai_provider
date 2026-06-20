@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ai_topic_transfer_active_call" model="ai.topic">
+        <field name="name">Transfer Active Call</field>
+        <field name="description">Transfer an identified active FreeSWITCH call to a department extension through ESL.</field>
+        <field name="instructions">
+# Active Call Transfer
+
+Use this topic only when the caller explicitly asks to be connected to another department.
+
+1. Read the destination extension from the department mapping in the agent prompt. Never guess or expose internal codes to the caller.
+2. Prefer the current FreeSWITCH call UUID. If it is not available, pass the current source extension or caller number.
+3. Call **AI Call: Transfer Active Call via ESL** once.
+4. If the result is `ok`, tell the caller politely to wait while the call is connected.
+5. If the result is `error` or the destination is unclear, do not retry blindly; ask for clarification or hand over to a human operator.
+        </field>
+        <field name="tool_ids" eval="[(6, 0, [ref('ir_actions_server_ai_transfer_active_call')])]"/>
+    </record>
+</odoo>

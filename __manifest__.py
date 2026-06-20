@@ -12,8 +12,8 @@
     'data': [
         'views/res_config_settings_views.xml',
         'views/fusionpbx_settings_views.xml',
-        # 'data/call_transfer_ai_tool.xml',
-        # 'data/call_transfer_ai_topic.xml',
+        'data/call_transfer_ai_tool.xml',
+        'data/call_transfer_ai_topic.xml',
     ],
 
     'icon': '',

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ir_actions_server_ai_transfer_active_call" model="ir.actions.server">
+        <field name="name">AI Call: Transfer Active Call via ESL</field>
+        <field name="model_id" ref="ai.model_ai_agent"/>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="ai_tool_allow_end_message" eval="True"/>
+        <field name="code">
+ai["result"] = env["ai.call.transfer.service"].transfer_active_call(
+    destination_extension=destination_extension,
+    call_uuid=call_uuid,
+    source_extension=source_extension,
+    caller_number=caller_number,
+)
+        </field>
+        <field name="ai_tool_description">
+Transfer one active FusionPBX/FreeSWITCH call to another internal extension through ESL.
+The destination extension MUST come from the department-to-extension mapping supplied in the agent prompt (for example Accounting = 103); never invent an extension.
+Prefer the exact current call_uuid. If UUID is unavailable, identify the call with source_extension or caller_number. If more than one channel matches, the tool refuses to transfer and asks for the exact UUID.
+        </field>
+        <field name="ai_tool_schema">
+{
+    "type": "object",
+    "properties": {
+        "destination_extension": {
+            "type": "string",
+            "maxLength": 10,
+            "pattern": "^[0-9]{2,10}$",
+            "description": "Required internal destination from the agent prompt mapping, e.g. 103 for Accounting."
+        },
+        "call_uuid": {
+            "type": "string",
+            "maxLength": 36,
+            "pattern": "^[0-9a-fA-F-]{36}$",
+            "description": "Exact UUID of the active FreeSWITCH channel. Preferred identifier."
+        },
+        "source_extension": {
+            "type": "string",
+            "maxLength": 10,
+            "pattern": "^[0-9]{2,10}$",
+            "description": "Current/source internal extension, used to discover UUID when UUID is unavailable."
+        },
+        "caller_number": {
+            "type": "string",
+            "maxLength": 24,
+            "pattern": "^[+0-9 ()-]{3,24}$",
+            "description": "Caller phone number, used to discover UUID when UUID is unavailable."
+        }
+    },
+    "required": ["destination_extension"]
+}
+        </field>
+    </record>
+</odoo>
