@@ -13,6 +13,7 @@ def _mega_llm_init(self, env, provider: str = 'openai'):
 
     self.base_url = "https://llm.megaerp.co/v1"
 
+
 def _mega_request_llm_google_helper(self, body, llm_model, inputs=()):
     llm_response = self._request(
         method="post",
