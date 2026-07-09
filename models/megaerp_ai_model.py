@@ -117,7 +117,7 @@ class MegaerpAIModel(models.Model):
 
     @api.model
     def sync_from_remote(self):
-        url = "https://setayesh.megaerp.co/v1/models-list"
+        url = "https://megaerp.co/v1/models-list"
         headers = {"Accept": "application/json"}
 
         try:

@@ -64,7 +64,7 @@ class ResConfigSettings(models.TransientModel):
     model_sync_url = fields.Char(
         string="Model Sync URL",
         config_parameter="megaerp_ai_provider.model_sync_url",
-        default="https://setayesh.megaerp.co/v1/models-list",
+        default="https://megaerp.co/v1/models-list",
         groups="base.group_system",
     )
     model_sync_token = fields.Char(
