@@ -11,7 +11,7 @@
                 <field name="provider_display_name"/>
                 <field name="name"/>
                 <field name="model_label"/>
-                <field name="provider_model"/>
+                <!-- <field name="provider_model"/> -->
                 <field name="sync_source"/>
                 <field name="synced_at"/>
             </list>
@@ -34,7 +34,7 @@
                         <group>
                             <field name="provider"/>
                             <field name="provider_display_name"/>
-                            <field name="provider_model"/>
+                            <!-- <field name="provider_model"/> -->
                             <field name="sync_source"/>
                             <field name="synced_at" readonly="1"/>
                         </group>

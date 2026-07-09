@@ -1,9 +1,85 @@
 from odoo.addons.ai.utils.llm_api_service import LLMApiService
+from odoo.addons.ai.utils import llm_providers
+from odoo.addons.ai.models import ai_agent
 from logging import getLogger
 import requests
 import json
 
 _logger = getLogger(__name__)
+
+
+if not hasattr(llm_providers, "_mega_original_get_provider"):
+    llm_providers._mega_original_get_provider = llm_providers.get_provider
+if not hasattr(ai_agent.AIAgent, "_mega_original_get_llm_model_selection"):
+    ai_agent.AIAgent._mega_original_get_llm_model_selection = ai_agent.AIAgent._get_llm_model_selection
+if not hasattr(ai_agent.AIAgent, "_mega_original_get_provider"):
+    ai_agent.AIAgent._mega_original_get_provider = ai_agent.AIAgent._get_provider
+if not hasattr(ai_agent.AIAgent, "_mega_original_get_embedding_model"):
+    ai_agent.AIAgent._mega_original_get_embedding_model = ai_agent.AIAgent._get_embedding_model
+
+_original_get_provider = llm_providers._mega_original_get_provider
+_original_ai_agent_get_llm_model_selection = ai_agent.AIAgent._mega_original_get_llm_model_selection
+_original_ai_agent_get_provider = ai_agent.AIAgent._mega_original_get_provider
+_original_ai_agent_get_embedding_model = ai_agent.AIAgent._mega_original_get_embedding_model
+
+
+def _get_synced_model(env, llm_model):
+    if not llm_model or "megaerp.ai.model" not in env:
+        return False
+    Model = env["megaerp.ai.model"].sudo()
+    try:
+        if not Model._table_exists():
+            return False
+        return Model.search([("name", "=", llm_model), ("active", "=", True)], limit=1)
+    except Exception:
+        _logger.exception("Could not lookup synced AI model %s", llm_model)
+        return False
+
+
+def _mega_get_provider(env, llm_model):
+    model = _get_synced_model(env, llm_model)
+    if model:
+        return model.provider
+    return _original_get_provider(env, llm_model)
+
+
+def _get_provider_model(env, llm_model):
+    model = _get_synced_model(env, llm_model)
+    if model:
+        return model.provider_model or model.name
+    return llm_model
+
+
+def _is_payload_logging_enabled(env):
+    value = env["ir.config_parameter"].sudo().get_param("megaerp_ai_provider.log_llm_payload")
+    return str(value).lower() in ("1", "true", "yes", "on")
+
+
+def _mega_ai_agent_get_llm_model_selection(self):
+    Model = self.env["megaerp.ai.model"].sudo()
+    try:
+        if Model._table_exists():
+            records = Model.search([("active", "=", True)])
+            return [(record.name, record.model_label or record.name) for record in records]
+    except Exception:
+        _logger.exception("Could not build synced AI model selection.")
+    return _original_ai_agent_get_llm_model_selection(self)
+
+
+def _mega_ai_agent_get_provider(self):
+    self.ensure_one()
+    model = _get_synced_model(self.env, self.llm_model)
+    if model:
+        return model.provider
+    return _original_ai_agent_get_provider(self)
+
+
+def _mega_ai_agent_get_embedding_model(self):
+    self.ensure_one()
+    model = _get_synced_model(self.env, self.llm_model)
+    if model:
+        return "text-embedding-3-small"
+    return _original_ai_agent_get_embedding_model(self)
 
 
 def _request_llm_grok(self, llm_model, system_prompts, user_prompts, tools=None,
@@ -46,7 +122,12 @@ def _request_llm_grok(self, llm_model, system_prompts, user_prompts, tools=None,
     request_timeout = 120 if is_thinking_model else 30
 
     headers = {"Authorization": f"Bearer {self._get_api_token()}"}
-    _logger.info("API Endpoint: %s (timeout: %ss)", f"{self.base_url}/chat/completions", request_timeout)
+    _logger.debug("API Endpoint: %s (timeout: %ss)", f"{self.base_url}/chat/completions", request_timeout)
+    if _is_payload_logging_enabled(self.env):
+        _logger.debug(
+            "MegaERP AI request payload:\n%s",
+            json.dumps(body, ensure_ascii=False, indent=2, default=str),
+        )
 
     try:
         res = requests.post(
@@ -58,7 +139,7 @@ def _request_llm_grok(self, llm_model, system_prompts, user_prompts, tools=None,
         res.raise_for_status()
         data = res.json()
 
-        _logger.info("API Response Status: %s", res.status_code)
+        _logger.debug("API Response Status: %s", res.status_code)
 
         if "choices" not in data or not data["choices"]:
             raise ValueError("No choices in response")
@@ -111,7 +192,7 @@ def _request_llm_grok(self, llm_model, system_prompts, user_prompts, tools=None,
                         normalized.append(base)
                     args["selected_groupbys"] = normalized
                     fn["arguments"] = json.dumps(args)
-                    _logger.info("Normalized selected_groupbys: %s", args["selected_groupbys"])
+                    _logger.debug("Normalized selected_groupbys: %s", args["selected_groupbys"])
 
                 to_call.append((fn.get("name"), call.get("id"), args))
 
@@ -164,12 +245,29 @@ def _build_tool_call_response(self, tool_call_id, return_value):
 
 def _request_llm(self, *args, **kwargs):
     """Route request to appropriate LLM handler based on provider."""
+    requested_model = args[0] if args else kwargs.get("llm_model")
+    if args:
+        resolved_model = _get_provider_model(self.env, args[0])
+        args = (resolved_model, *args[1:])
+    elif kwargs.get("llm_model"):
+        resolved_model = _get_provider_model(self.env, kwargs["llm_model"])
+        kwargs["llm_model"] = resolved_model
+    else:
+        resolved_model = requested_model
+
+    _logger.debug(
+        "MegaERP AI model mapping: provider=%s odoo_model=%s provider_model=%s",
+        self.provider,
+        requested_model,
+        resolved_model,
+    )
+
     if self.provider in ("openai", "gpt-oss", "gpt", "grok", "gemini"):
         return self._request_llm_grok(*args, **kwargs)
     elif self.provider == "google":
         return self._request_llm_google(*args, **kwargs)
     else:
-        raise NotImplementedError(f"Unsupported provider {self.provider}")
+        return self._request_llm_grok(*args, **kwargs)
 
 
 def _get_api_token(self):
@@ -181,10 +279,15 @@ def _get_api_token(self):
 
 
 # Patch LLMApiService with new methods
+llm_providers.get_provider = _mega_get_provider
+ai_agent.get_provider = _mega_get_provider
+ai_agent.AIAgent._get_llm_model_selection = _mega_ai_agent_get_llm_model_selection
+ai_agent.AIAgent._get_provider = _mega_ai_agent_get_provider
+ai_agent.AIAgent._get_embedding_model = _mega_ai_agent_get_embedding_model
 LLMApiService._request_llm_grok = _request_llm_grok
 LLMApiService._build_tool_call_response = _build_tool_call_response
 LLMApiService._request_llm = _request_llm
 LLMApiService._get_api_token = _get_api_token
 
 
-_logger.info("MegaERP AI provider request handlers registered")
+_logger.debug("MegaERP AI provider request handlers registered")

@@ -165,6 +165,16 @@ class MegaerpAIModel(models.Model):
         Model.search([]).unlink()
         if vals_list:
             Model.create(vals_list)
+            synced_model_names = [vals["name"] for vals in vals_list]
+            self.env.cr.execute(
+                """
+                UPDATE ai_agent
+                   SET llm_model = %s
+                 WHERE llm_model IS NOT NULL
+                   AND NOT (llm_model = ANY(%s))
+                """,
+                [synced_model_names[0], synced_model_names],
+            )
 
         self._sync_registry_from_records(replace_provider_names=previous_provider_names | provider_names)
         return len(vals_list)

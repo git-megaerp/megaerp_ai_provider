@@ -182,7 +182,7 @@ class AiCallTransferService(models.AbstractModel):
                 if direction == 'inbound' or role == 'originate':
                     value = row.get('uuid') or row.get('channel_call_uuid') or row.get('call_uuid')
                     if value and _UUID_RE.fullmatch(str(value).strip()):
-                        _logger.info(
+                        _logger.debug(
                             'Multiple channels matched — selected a-leg uuid=%s direction=%s',
                             value, direction,
                         )
@@ -254,7 +254,7 @@ class AiCallTransferService(models.AbstractModel):
                         'message': response or _('FreeSWITCH did not confirm the transfer.'),
                     }
 
-            _logger.info(
+            _logger.debug(
                 'Active call transferred via ESL uuid=%s destination=%s context=%s',
                 resolved_uuid, destination, context,
             )
