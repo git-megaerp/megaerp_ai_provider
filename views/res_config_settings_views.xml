@@ -27,6 +27,11 @@
                                placeholder="-sk"
                                password="True"
                                class="oe_inline w-100"/>
+                        <button name="action_sync_mega_ai_models"
+                                type="object"
+                                string="Sync Models"
+                                icon="fa-refresh"
+                                class="btn btn-primary mt-3"/>
                     </div>
                 </setting>
             </xpath>

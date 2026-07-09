@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from odoo import fields, models, api
+from odoo import fields, models, api, _
 from odoo.addons.ai.utils.llm_api_service import LLMApiService
 import logging
 
@@ -61,6 +61,16 @@ class ResConfigSettings(models.TransientModel):
         config_parameter="ai.mega_token",
         groups="base.group_system",
     )
+    model_sync_url = fields.Char(
+        string="Model Sync URL",
+        config_parameter="megaerp_ai_provider.model_sync_url",
+        default="https://setayesh.megaerp.co/v1/models-list",
+        groups="base.group_system",
+    )
+    model_sync_token = fields.Char(
+        string="Deprecated Model Sync Token",
+        groups="base.group_system",
+    )
 
     @api.model
     def get_values(self):
@@ -76,3 +86,17 @@ class ResConfigSettings(models.TransientModel):
 
         self.env['ir.config_parameter'].sudo().set_param('ai.openai_key', token)
         self.env['ir.config_parameter'].sudo().set_param('ai.google_key', token)
+
+    def action_sync_mega_ai_models(self):
+        count = self.env["megaerp.ai.model"].sudo().sync_from_remote()
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": _("MegaERP AI Models"),
+                "message": _("%s models synced and registered.") % count,
+                "type": "success",
+                "sticky": False,
+                "next": {"type": "ir.actions.client", "tag": "reload"},
+            },
+        }
