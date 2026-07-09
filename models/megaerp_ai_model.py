@@ -13,6 +13,7 @@ _logger = logging.getLogger(__name__)
 
 
 MANAGED_PROVIDER_NAMES = {"openai", "google", "gpt-oss", "gpt", "gemini", "grok"}
+ALLOWED_MODULE_NAMES = {"ai", "ai_app"}
 
 
 def _upsert_provider(provider_name, display_name, llms):
@@ -138,6 +139,9 @@ class MegaerpAIModel(models.Model):
         now = fields.Datetime.now()
         for index, item in enumerate(models, start=1):
             if not isinstance(item, dict):
+                continue
+            odoo_modules = item.get("odoo_modules") or []
+            if not ALLOWED_MODULE_NAMES.intersection(odoo_modules):
                 continue
             odoo_model = (item.get("odoo_model") or item.get("name") or "").strip()
             provider_model = (item.get("provider_model") or item.get("model") or odoo_model).strip()
