@@ -7,7 +7,7 @@
     'author': 'Megaerp Team',
     'website': 'https://megaerp.co',
     'category': 'Hidden',
-    'depends': ['mail', 'ai', 'ai_app', 'call_center'],
+    'depends': ['mail', 'ai', 'ai_app'],
     'demo': [],
     'data': [
         'security/ir.model.access.csv',
