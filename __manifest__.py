@@ -13,7 +13,7 @@
         'security/ir.model.access.csv',
         'views/res_config_settings_views.xml',
         'views/megaerp_ai_model_views.xml',
-        'views/fusionpbx_settings_views.xml',
+        # 'views/fusionpbx_settings_views.xml',
         'data/call_transfer_ai_tool.xml',
         'data/call_transfer_ai_topic.xml',
     ],
