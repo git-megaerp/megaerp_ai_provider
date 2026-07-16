@@ -1,0 +1,30 @@
+push_ai_provider_to_github:
+  stage: deploy
+  tags:
+    - deploy
+    - prod
+  image: jfrog.megaerp.co/docker-local/devops/deploy-base:devops-latest
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "19.4"'
+      when: on_success
+  before_script:
+    - apk add --no-cache curl jq # Ensure tools are installed
+    - git config --global user.email "b2b@megaerp.co"
+    - git config --global user.name "GitLab CI"
+  script:
+    # 1. Variables
+    - GITHUB_ORG="git-megaerp" # Or your username
+    - REPO_NAME="megaerp_ai_provider"
+    
+    # 2. Create Repository on GitHub via API
+    # Returns 201 if created, 422 if it already exists (which is fine)
+    - |
+      curl -L -H "Accept: application/vnd.github+json" \
+      -H "Authorization: Bearer $GITHUB_TOKEN" \
+      -H "X-GitHub-Api-Version: 2022-11-28" \
+      https://api.github.com/orgs/$GITHUB_ORG/repos \
+      -d "{\"name\":\"$REPO_NAME\", \"private\":false}" || echo "Repo already exists"
+
+    # 3. Push to GitHub
+    - git remote add github https://x-access-token:${GITHUB_TOKEN}@github.com/$GITHUB_ORG/$REPO_NAME.git
+    - git push github 19.4:19.4 --force
