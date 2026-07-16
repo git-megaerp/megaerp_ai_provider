@@ -23,6 +23,12 @@ _original_ai_agent_get_provider = ai_agent.AIAgent._mega_original_get_provider
 _original_ai_agent_get_embedding_model = ai_agent.AIAgent._mega_original_get_embedding_model
 
 
+# Every provider except ``google`` is exposed by the MegaERP proxy through its
+# OpenAI-compatible chat-completions endpoint.  Keep this decision in one place
+# so request routing and tool-result formatting cannot get out of sync again.
+GOOGLE_NATIVE_PROVIDER = "google"
+
+
 def _get_synced_model(env, llm_model):
     if not llm_model or "megaerp.ai.model" not in env:
         return False
@@ -151,22 +157,32 @@ def _request_llm_grok(self, llm_model, system_prompts, user_prompts, tools=None,
         if tool_calls:
             clean_tool_calls = []
             for call in tool_calls:
+                fn = call.get("function") or {}
+                # Some OpenAI-compatible gateways omit the call id.  Falling
+                # back to the function name matches Gemini's older behavior.
+                call_id = call.get("id") or fn.get("name")
                 clean_call = {
-                    "id": call.get("id"),
+                    "id": call_id,
                     "type": call.get("type", "function"),
-                    "function": call.get("function", {}),
-                    "index": call.get("index"),
+                    "function": fn,
                 }
+                if "index" in call:
+                    clean_call["index"] = call["index"]
+                if "extra_content" in call:
+                    # Gemini 3 puts its mandatory thought signature here.  It
+                    # must be replayed verbatim on the next request.
+                    clean_call["extra_content"] = call["extra_content"]
                 clean_tool_calls.append(clean_call)
 
             next_inputs.append({
                 "role": "assistant",
-                "content": None,
+                "content": msg.get("content"),
                 "tool_calls": clean_tool_calls,
             })
 
             for call in tool_calls:
                 fn = call.get("function", {})
+                call_id = call.get("id") or fn.get("name")
                 args = json.loads(fn.get("arguments") or "{}")
 
                 if "selected_groupbys" in args:
@@ -194,7 +210,8 @@ def _request_llm_grok(self, llm_model, system_prompts, user_prompts, tools=None,
                     fn["arguments"] = json.dumps(args)
                     _logger.debug("Normalized selected_groupbys: %s", args["selected_groupbys"])
 
-                to_call.append((fn.get("name"), call.get("id"), args))
+                self._remember_tool_call(call_id, fn.get("name"))
+                to_call.append((fn.get("name"), call_id, args))
 
             return [], to_call, next_inputs
 
@@ -220,27 +237,51 @@ def _request_llm_grok(self, llm_model, system_prompts, user_prompts, tools=None,
         return ["متأسفانه خطایی در پردازش پاسخ رخ داد. لطفاً دوباره تلاش کنید."], [], next_inputs
 
 
+def _remember_tool_call(self, tool_call_id, tool_name):
+    """Remember a tool name because Odoo's execution loop only returns its id."""
+    if tool_call_id and tool_name:
+        if not hasattr(self, "_mega_tool_call_names"):
+            self._mega_tool_call_names = {}
+        self._mega_tool_call_names[tool_call_id] = tool_name
+
+
+def _serialize_tool_result(return_value):
+    """Return valid JSON for structured results and preserve plain strings."""
+    if isinstance(return_value, str):
+        return return_value
+    try:
+        return json.dumps(return_value, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        return str(return_value)
+
+
 def _build_tool_call_response(self, tool_call_id, return_value):
     """Build tool call response for different providers."""
-    if self.provider in ("openai", "grok", "gpt-oss", "gpt", "gemini"):
-        return {
+    tool_name = getattr(self, "_mega_tool_call_names", {}).get(tool_call_id)
+    serialized_result = _serialize_tool_result(return_value)
+
+    if self.provider != GOOGLE_NATIVE_PROVIDER:
+        response = {
             "role": "tool",
             "tool_call_id": tool_call_id,
-            "content": str(return_value),
+            "content": serialized_result,
         }
+        # Gemini and Vertex require the function name alongside the call id.
+        # Do not add this extension for providers with stricter OpenAI schemas.
+        if tool_name and self.provider in ("gemini", "vertex_ai"):
+            response["name"] = tool_name
+        return response
 
-    if self.provider == "google":
-        return {
-            "role": "user",
-            "parts": [{
-                "functionResponse": {
-                    "name": tool_call_id,
-                    "response": {"result": str(return_value)},
-                },
-            }],
-        }
-
-    raise NotImplementedError(f"Unsupported provider: {self.provider}")
+    function_response = {
+        "name": tool_name or tool_call_id,
+        "response": {"result": serialized_result},
+    }
+    if tool_name and tool_call_id != tool_name:
+        function_response["id"] = tool_call_id
+    return {
+        "role": "user",
+        "parts": [{"functionResponse": function_response}],
+    }
 
 
 def _request_llm(self, *args, **kwargs):
@@ -262,12 +303,9 @@ def _request_llm(self, *args, **kwargs):
         resolved_model,
     )
 
-    if self.provider in ("openai", "gpt-oss", "gpt", "grok", "gemini"):
-        return self._request_llm_grok(*args, **kwargs)
-    elif self.provider == "google":
+    if self.provider == GOOGLE_NATIVE_PROVIDER:
         return self._request_llm_google(*args, **kwargs)
-    else:
-        return self._request_llm_grok(*args, **kwargs)
+    return self._request_llm_grok(*args, **kwargs)
 
 
 def _get_api_token(self):
@@ -285,6 +323,7 @@ ai_agent.AIAgent._get_llm_model_selection = _mega_ai_agent_get_llm_model_selecti
 ai_agent.AIAgent._get_provider = _mega_ai_agent_get_provider
 ai_agent.AIAgent._get_embedding_model = _mega_ai_agent_get_embedding_model
 LLMApiService._request_llm_grok = _request_llm_grok
+LLMApiService._remember_tool_call = _remember_tool_call
 LLMApiService._build_tool_call_response = _build_tool_call_response
 LLMApiService._request_llm = _request_llm
 LLMApiService._get_api_token = _get_api_token

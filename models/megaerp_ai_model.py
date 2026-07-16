@@ -12,7 +12,9 @@ from odoo.exceptions import UserError
 _logger = logging.getLogger(__name__)
 
 
-MANAGED_PROVIDER_NAMES = {"openai", "google", "gpt-oss", "gpt", "gemini", "grok"}
+MANAGED_PROVIDER_NAMES = {
+    "openai", "google", "gpt-oss", "gpt", "gemini", "grok", "vertex_ai",
+}
 ALLOWED_MODULE_NAMES = {"ai", "ai_app"}
 
 

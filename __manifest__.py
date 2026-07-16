@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Megaerp AI Provider',
-    'version': '19.0.1.0',
+    'version': '19.0.1.1',
     'license': 'LGPL-3',
     'summary': """This module adds support for Megaerp AI as a provider for LLM and embeddings.""",
     'author': 'Megaerp Team',

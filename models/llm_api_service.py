@@ -36,17 +36,34 @@ def _mega_request_llm_google_helper(self, body, llm_model, inputs=()):
     )
 
     for candidate in candidates:
-        for line in candidate.get('content', {}).get('parts') or ():
+        content = candidate.get('content', {})
+        parts = content.get('parts') or []
+        if any(line.get('functionCall') for line in parts):
+            # Keep parallel calls in the same model message and preserve every
+            # thoughtSignature exactly where Gemini returned it.
+            next_inputs.append({
+                "role": content.get("role", "model"),
+                "parts": parts,
+            })
+
+        for line in parts:
             if f_info := line.get('functionCall'):
-                to_call.append((f_info['name'], f_info['name'], f_info['args']))
-                next_inputs.append({"role": "model", "parts": [line]})
+                call_id = f_info.get('id') or f_info['name']
+                self._remember_tool_call(call_id, f_info['name'])
+                to_call.append((f_info['name'], call_id, f_info['args']))
             elif not has_tool_calls:
                 if r := line.get('text'):
                     response.append(r)
                 else:
                     _logger.warning("Gemini: could not parse %s", line)
 
-    return response, to_call, next_inputs
+    request_token_usage = {}
+    if usage := llm_response.get("usageMetadata"):
+        request_token_usage["input_tokens"] = usage.get("promptTokenCount", 0)
+        request_token_usage["cached_tokens"] = usage.get("cachedContentTokenCount", 0)
+        request_token_usage["output_tokens"] = usage.get("candidatesTokenCount", 0)
+
+    return response, to_call, next_inputs, request_token_usage
 
 
 LLMApiService.__init__ = _mega_llm_init
