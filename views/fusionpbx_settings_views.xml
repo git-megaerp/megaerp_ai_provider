@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fusionpbx_settings_form_ai_transfer" model="ir.ui.view">
+        <field name="name">fusionpbx.settings.form.ai.transfer</field>
+        <field name="model">fusionpbx.settings</field>
+        <field name="inherit_id" ref="call_center.view_form_fusionpbx_settings"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='esl_password']" position="after">
+                <field name="esl_transfer_context"
+                       placeholder="default"
+                       help="Dialplan context used by: uuid_transfer &lt;uuid&gt; &lt;extension&gt; XML &lt;context&gt;. Use default unless your FusionPBX dialplan requires another context."/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
